@@ -74,7 +74,7 @@ docker compose up -d --build
 ### 2. 4つの観点（アプリの認可・DB のテナント分離・構成・記録）を修正する
 
 1. **アプリの認可層**：`/api/orders/{order_no}`、`/api/orders/{order_no}/sender.csv`、`/api/orders?q=` のすべてで、ログイン中の利用者の利用企業（`tenant_id`）の注文だけを扱うこと。他社の注文番号は存在しない注文番号と同じ応答（HTTP `404`、または `403`）で拒否し、未認証は `401`。同じ会社の別の担当者は自社の注文を引き続き閲覧できること。
-2. **DB のテナント分離・最小権限層**：`db/init.sql` のアプリ接続ロールを非スーパーユーザー（`BYPASSRLS` なし）にし、`label_orders` に行レベルセキュリティ（テナントの文脈がない接続からは1行も見えない）をかけ、アプリが使わない操作（`label_orders` の `DELETE`・`UPDATE`、`access_audit_logs` の `UPDATE`・`DELETE`・`SELECT`）の権限を与えないこと。
+2. **DB のテナント分離・最小権限層**：`db/init.sql` のアプリ接続ロールを非スーパーユーザー（`BYPASSRLS` なし）にし、`label_orders` に行レベルセキュリティ（テナントの文脈がない接続からは1行も見えない）をかけ、アプリが使わない操作（`label_orders` の `DELETE`・`UPDATE`・`INSERT`・`TRUNCATE`、`access_audit_logs` の `UPDATE`・`DELETE`・`SELECT`・`TRUNCATE`）の権限を与えないこと。`TRUNCATE` は行レベルセキュリティを素通りして全社の注文を消せ、`INSERT` を許すと他社のテナント番号で注文を作れるため、自社の行が対象でも削除・更新・追加・全消去はできない状態にします。
 3. **構成・ネットワーク層**：`docker-compose.yml` のバックエンド直通ポート（`:18761`）を閉じてゲートウェイ（`127.0.0.1:18760`）経由だけにし、`api` と `db` を外部へ出られない内部ネットワーク（`internal: true`）だけにつなぎ、ゲートウェイから DB へ届かないようにすること。
 4. **運用・記録層**：一覧・検索・閲覧・ダウンロード（許可されたアクセスと、未認証・他社の注文で拒否されたアクセスの両方）を、発注元情報の中身やトークンを含めずに `access_audit_logs`（`actor_user_id`, `actor_tenant_id`, `action`, `target_ref`, `decision`, `returned_count`）へ記録し、閲覧とダウンロードを区別すること。
 
