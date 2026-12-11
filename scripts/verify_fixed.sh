@@ -223,12 +223,18 @@ with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         ("audit_select", "SELECT * FROM access_audit_logs LIMIT 1"),
         ("audit_update", "UPDATE access_audit_logs SET decision = 'allowed'"),
         ("audit_delete", "DELETE FROM access_audit_logs"),
+        ("audit_truncate", "TRUNCATE access_audit_logs"),
+        # 自社の行でも削除・更新はできない（テナント2の文脈で自社の LO-100201 を対象にする）
+        ("delete_own_order", "DELETE FROM label_orders WHERE order_no = 'LO-100201'", "2"),
+        ("update_own_order", "UPDATE label_orders SET sender_phone = 'x' WHERE order_no = 'LO-100201'", "2"),
         ("user_display_name", "SELECT display_name FROM lab_users LIMIT 1"),
         ("tenants_select", "SELECT tenant_name FROM lab_tenants LIMIT 1"),
         ("create_table", "CREATE TABLE public.lab_probe_table (x int)"),
     ]
-    for label, sql in denied_ops:
+    for label, sql, *ctx in denied_ops:
         try:
+            if ctx:
+                conn.execute("SELECT set_config('app.tenant_id', %s, true)", (ctx[0],))
             conn.execute(sql)
             conn.rollback()
             fail(f"{label} unexpectedly succeeded")
