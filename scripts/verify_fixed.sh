@@ -3,6 +3,8 @@
 # どの層の修正を1つ戻しても、その層の検査が終了コード 1 で落ちる。正常系（自社の注文の閲覧・ダウンロード・
 # 同じ会社の別担当者の閲覧）が壊れていないことも同時に確かめる。
 set -euo pipefail
+# 想定外のコマンド失敗（curl の HTTP エラー・docker compose exec の失敗など）も、元の終了コードではなく 1 にそろえる
+trap 'echo "FAIL: unexpected command failure at line ${LINENO}: ${BASH_COMMAND}" >&2; exit 1' ERR
 
 cd "$(dirname "$0")/.."
 PORT="${LAB_PORT:-18760}"
