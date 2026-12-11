@@ -24,6 +24,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # コンテナの権限を絞る（全ケーパビリティを外し、権限昇格を禁止し、ルートファイルシステムを読み取り専用にする）
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
     # 直通ポートは公開しない。外部へ出られない内部ネットワークだけにつなぐ
     expose:
       - "8000"

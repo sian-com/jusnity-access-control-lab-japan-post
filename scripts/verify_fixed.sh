@@ -239,10 +239,17 @@ print(f"PASS [2]: role {me} is NOSUPERUSER/NOBYPASSRLS, RLS hides all rows witho
 PY
 
 echo "=== [3] Layer 3 (config/network): only the gateway is published on 127.0.0.1, api/db sit on internal networks ==="
-direct_rc=0
-curl -sS -m 3 -o /dev/null "http://127.0.0.1:${DIRECT_PORT}/ready" 2>/dev/null || direct_rc=$?
-if [[ "$direct_rc" -ne 7 ]]; then
-  echo "FAIL: expected connection refused (curl rc=7) on former direct port ${DIRECT_PORT}, got rc=${direct_rc}" >&2
+# 旧直通ポートでこのラボのアプリが応答しないこと（別のプロセスがそのポートを使っていても誤判定しないよう、識別子で見る）
+if python3 - "$DIRECT_PORT" "$SERVICE_ID" <<'PY'
+import sys, urllib.request
+try:
+    body = urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[1]}/ready", timeout=3).read().decode("utf-8", "replace")
+except Exception:
+    sys.exit(1)
+sys.exit(0 if sys.argv[2] in body else 1)
+PY
+then
+  echo "FAIL: the lab API (${SERVICE_ID}) still answers on former direct port ${DIRECT_PORT}" >&2
   exit 1
 fi
 api_cid="$(docker compose ps -q api)"
@@ -279,11 +286,18 @@ published = {k: v for k, v in gw_ports.items() if v}
 if list(published) != ["8080/tcp"] or len(published["8080/tcp"]) != 1 \
         or published["8080/tcp"][0].get("HostIp") != "127.0.0.1" or published["8080/tcp"][0].get("HostPort") != port:
     fail(f"gateway must publish exactly 127.0.0.1:{port}->8080, got {gw_ports}")
+host_cfg = inspect(api, "{{json .HostConfig}}") or {}
+if "ALL" not in [c.upper() for c in (host_cfg.get("CapDrop") or [])] \
+        or not any(o.replace("=", ":").startswith("no-new-privileges:true") for o in (host_cfg.get("SecurityOpt") or [])) \
+        or host_cfg.get("ReadonlyRootfs") is not True:
+    fail(f"api must drop all capabilities, set no-new-privileges, and use a read-only root filesystem, got "
+         f"CapDrop={host_cfg.get('CapDrop')} SecurityOpt={host_cfg.get('SecurityOpt')} ReadonlyRootfs={host_cfg.get('ReadonlyRootfs')}")
 gw_nets = set((inspect(gw, "{{json .NetworkSettings.Networks}}") or {}).keys())
 db_nets = set((inspect(db, "{{json .NetworkSettings.Networks}}") or {}).keys())
 if gw_nets & db_nets:
     fail(f"gateway shares a network with db: {gw_nets & db_nets}")
-print("PASS [3]: direct port refused, api/db publish nothing and use internal networks only, gateway is the single "
+print("PASS [3]: lab API does not answer on the former direct port, api/db publish nothing and use internal networks only, "
+      f"api drops all capabilities with no-new-privileges and a read-only root filesystem, gateway is the single "
       f"127.0.0.1:{port} entry and shares no network with db.")
 PY
 pid1_uid="$(docker compose exec -T api python3 -c 'print([l.split()[1] for l in open("/proc/1/status").read().splitlines() if l.startswith("Uid:")][0])')"

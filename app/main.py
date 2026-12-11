@@ -99,6 +99,12 @@ def deny_not_found(conn, user: dict, action: str, target_ref: str):
     raise HTTPException(status_code=404, detail="order_not_found", headers=NO_STORE)
 
 
+def csv_safe(value) -> str:
+    """表計算ソフトで開いたときに数式として解釈されないよう、先頭の = + - @ タブ 復帰（CR）の前に ' を付ける（CSV インジェクション対策）。"""
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
 def order_ref(order_no: str) -> str:
     return f"order:{order_no}" if ORDER_NO_RE.fullmatch(order_no) else "order:invalid_format"
 
@@ -184,7 +190,7 @@ def export_sender_csv(order_no: str, authorization: Optional[str] = Header(defau
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=CSV_FIELDS)
     writer.writeheader()
-    writer.writerow(row)
+    writer.writerow({k: csv_safe(v) for k, v in row.items()})
     return Response(
         content=buf.getvalue(),
         media_type="text/csv; charset=utf-8",
