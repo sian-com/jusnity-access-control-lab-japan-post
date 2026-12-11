@@ -2,6 +2,8 @@
 # main（脆弱な構成）で、4つの層の不備がすべて再現できることを1件ずつ確かめる。
 # 期待どおりでない応答が1件でもあれば終了コード 1 で止まる（再現できなかった＝修正済みの可能性）。
 set -euo pipefail
+# 想定外のコマンド失敗（修正済みの構成で curl が HTTP エラーを受けた場合など）も、元の終了コードではなく 1 にそろえる
+trap 'echo "FAIL: not reproduced (command failed at line ${LINENO}: ${BASH_COMMAND})" >&2; exit 1' ERR
 
 cd "$(dirname "$0")/.."
 PORT="${LAB_PORT:-18760}"
