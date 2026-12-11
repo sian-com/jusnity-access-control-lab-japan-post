@@ -13,17 +13,18 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "=== [0] Waiting for service readiness (${BASE_URL}/ready) ==="
+# サービスの識別子だけを確かめる（variant は見ない）。修正済みの構成に当てたとき、/ready ではなく不備の再現そのもの（層1の最初のリクエスト）の所で落ちるようにするため
 ready_ok=0
 for _ in $(seq 1 30); do
   resp="$(curl -fsS -m 2 "${BASE_URL}/ready" 2>/dev/null || true)"
-  if printf '%s' "$resp" | python3 -c 'import sys,json; d=json.load(sys.stdin); sys.exit(0 if d.get("service")==sys.argv[1] and d.get("variant")=="vulnerable-main" and d.get("orders_seeded")==4 else 1)' "$SERVICE_ID" 2>/dev/null; then
+  if printf '%s' "$resp" | python3 -c 'import sys,json; d=json.load(sys.stdin); sys.exit(0 if d.get("service")==sys.argv[1] else 1)' "$SERVICE_ID" 2>/dev/null; then
     ready_ok=1
     break
   fi
   sleep 1
 done
 if [[ "$ready_ok" -ne 1 ]]; then
-  echo "ERROR: ${SERVICE_ID} (vulnerable-main) did not become ready on ${BASE_URL} (another service on this port, or the stack is not up)" >&2
+  echo "ERROR: ${SERVICE_ID} did not become ready on ${BASE_URL} (another service on this port, or the stack is not up)" >&2
   exit 1
 fi
 
